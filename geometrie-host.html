@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Geometrie Live-Quiz (Laptop-Host)</title>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f0f4f8;
+      --card: #ffffff;
+      --primary: #46178f;
+      --primary-hover: #35106e;
+      --red: #e21b3c;
+      --blue: #1368ce;
+      --yellow: #d89e00;
+      --green: #26890c;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: #1e293b; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 15px; }
+    .container { width: 100%; max-width: 900px; text-align: center; }
+    .card { background: var(--card); border-radius: 16px; padding: 28px; box-shadow: 0 10px 30px rgba(0,0,0,0.08); }
+    .hidden { display: none !important; }
+    h1, h2 { color: var(--primary); margin-top: 0; }
+    
+    input { padding: 14px; font-size: 18px; border: 2px solid #cbd5e1; border-radius: 8px; width: 100%; max-width: 280px; margin: 6px; text-align: center; font-weight: bold; }
+    button { padding: 14px 28px; font-size: 17px; font-weight: bold; border: none; border-radius: 8px; cursor: pointer; background: var(--primary); color: white; transition: 0.15s; margin: 8px; }
+    button:hover { background: var(--primary-hover); }
+    button:active { transform: scale(0.97); }
+    button.green { background: var(--green); }
+    button.green:hover { background: #1e6e09; }
+
+    .guide-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 15px; margin: 18px auto; max-width: 550px; text-align: left; font-size: 15px; }
+    .guide-box ol { margin: 8px 0 0 0; padding-left: 20px; }
+    .guide-box li { margin-bottom: 5px; }
+
+    .lobby-split { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 30px; margin: 15px 0; }
+    .code-badge { font-size: 48px; font-weight: 900; letter-spacing: 6px; background: #ede9fe; padding: 12px 28px; border-radius: 12px; color: var(--primary); border: 2px dashed var(--primary); margin: 8px 0; }
+    #qrcode { padding: 12px; background: white; border-radius: 12px; border: 2px solid #e2e8f0; display: inline-block; }
+
+    .player-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 15px 0; min-height: 50px; padding: 12px; background: #f8fafc; border-radius: 10px; }
+    .player-pill { background: var(--primary); color: white; padding: 6px 14px; border-radius: 20px; font-size: 15px; font-weight: bold; }
+
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 18px; font-weight: bold; color: #475569; }
+    .timer-circle { width: 64px; height: 64px; border-radius: 50%; background: var(--primary); color: white; display: flex; justify-content: center; align-items: center; font-size: 28px; font-weight: 900; }
+    .timer-circle.urgent { background: var(--red); animation: pulse 0.5s infinite alternate; }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+    .shape-box { margin: 15px auto; height: 230px; display: flex; justify-content: center; align-items: center; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0; }
+    
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 20px; }
+    .opt-btn { padding: 22px; font-size: 21px; border-radius: 12px; color: white; margin: 0; }
+    .opt-0 { background: var(--red); }
+    .opt-1 { background: var(--blue); }
+    .opt-2 { background: var(--yellow); }
+    .opt-3 { background: var(--green); }
+    .opt-btn.disabled { opacity: 0.35; cursor: not-allowed; }
+    .opt-btn.selected { outline: 5px solid #1e293b; opacity: 1 !important; }
+    .opt-btn.correct { outline: 6px solid #000; transform: scale(1.03); opacity: 1 !important; }
+
+    .ranking-list { list-style: none; padding: 0; max-width: 520px; margin: 20px auto; text-align: left; }
+    .ranking-item { display: flex; justify-content: space-between; padding: 12px 18px; background: #f1f5f9; margin-bottom: 8px; border-radius: 8px; font-size: 17px; font-weight: bold; }
+    .ranking-item:nth-child(1) { background: #fef08a; border: 2px solid #eab308; }
+    .ranking-item:nth-child(2) { background: #e2e8f0; }
+    .ranking-item:nth-child(3) { background: #fed7aa; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <!-- 1. STARTSEITE -->
+  <div id="view-start" class="card">
+    <h1>📐 Geometrie Live-Quiz</h1>
+    
+    <div id="player-join-box">
+      <p>Gib den 4-stelligen Spiel-Code und deinen Namen ein:</p>
+      <input type="text" id="join-code" placeholder="4-stelliger Code" maxlength="4"><br>
+      <input type="text" id="join-name" placeholder="Dein Vorname" maxlength="15"><br>
+      <button onclick="joinAsPlayer()">Beitreten</button>
+
+      <div class="guide-box">
+        <strong>📱 So klinkst du dich ein:</strong>
+        <ol>
+          <li>Scanne den <strong>QR-Code</strong> vorne am Beamer (oder gib den 4-stelligen Code oben ein).</li>
+          <li>Trage deinen <strong>Namen</strong> ein und tippe auf <strong>„Beitreten“</strong>.</li>
+          <li>Rechne schnell: Die verbleibenden Sekunden (10 bis 1) sind deine Punkte!</li>
+        </ol>
+      </div>
+    </div>
+
+    <div id="host-start-section">
+      <hr style="margin: 25px 0; border: 0; border-top: 1px solid #e2e8f0;">
+      <p style="color: #64748b; font-size: 14px; margin-bottom: 5px;">Lehrkraft / Beamer-Ansicht:</p>
+      <button style="background: #1e293b;" onclick="startAsHost()">🖥️ Laptop als Host starten</button>
+    </div>
+  </div>
+
+  <!-- 2. HOST LOBBY (BEAMER) -->
+  <div id="view-host-lobby" class="card hidden">
+    <h2>📱 Mit dem Smartphone einwählen:</h2>
+    <div class="lobby-split">
+      <div>
+        <div id="qrcode"></div>
+        <p style="font-size: 13px; color: #64748b; margin: 6px 0 0 0;">Kamera auf QR-Code richten</p>
+      </div>
+      <div>
+        <p style="margin: 0; color: #475569;">Oder Spiel-Code eingeben:</p>
+        <div id="host-code-display" class="code-badge">----</div>
+        <p id="host-status" style="font-size: 13px; color: #26890c; font-weight: bold;">Verbindung wird vorbereitet...</p>
+      </div>
+    </div>
+
+    <p><strong>Eingeklinkte Schüler (<span id="player-count">0</span> / 30):</strong></p>
+    <div id="player-list" class="player-grid">
+      <span style="color: #94a3b8;">Warte auf Teilnehmer...</span>
+    </div>
+
+    <button id="btn-start-quiz" style="font-size: 20px; padding: 15px 35px;" onclick="hostNextQuestion()">▶ Quiz mit 15 Fragen starten</button>
+  </div>
+
+  <!-- 3. SCHÜLER WARTERAUM -->
+  <div id="view-player-wait" class="card hidden">
+    <h2>✅ Du bist dabei, <span id="player-name-label"></span>!</h2>
+    <p id="player-wait-msg" style="font-size: 18px; color: #475569;">Schau nach vorne auf den Beamer – gleich geht es los!</p>
+  </div>
+
+  <!-- 4. AKTIVE FRAGE (BEAMER & SCHÜLER) -->
+  <div id="view-question" class="card hidden">
+    <div class="top-bar">
+      <span id="q-progress">Frage 1 / 15</span>
+      <span id="answered-counter"></span>
+      <div id="timer-display" class="timer-circle">10</div>
+    </div>
+
+    <h2 id="q-title">Berechne:</h2>
+    <div id="shape-area" class="shape-box"></div>
+    <div id="options-area" class="options-grid"></div>
+  </div>
+
+  <!-- 5. RANGLISTE / ENDERGEBNIS -->
+  <div id="view-leaderboard" class="card hidden">
+    <h2 id="lb-heading">Zwischenstand</h2>
+    <ul id="ranking-list" class="ranking-list"></ul>
+    <button id="btn-host-next" class="hidden" onclick="hostNextQuestion()">Nächste Frage ➡</button>
+    <button id="btn-csv" class="green hidden" onclick="downloadCSV()">📥 Ergebnisse als CSV herunterladen</button>
+  </div>
+</div>
+
+<script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const codeFromUrl = urlParams.get('code');
+  if (codeFromUrl) {
+    document.getElementById('join-code').value = codeFromUrl;
+    document.getElementById('host-start-section').classList.add('hidden');
+  }
+
+  const PEER_PREFIX = 'geoquiz-de-2026-';
+  let peer = null;
+  let isHost = false;
+  let roomCode = '';
+  let connections = {};
+  let players = {};
+  let questions = [];
+  let currentQ = -1;
+  let timeLeft = 10;
+  let timer = null;
+  let hostConn = null;
+  let myAnswered = false;
+
+  function showView(id) {
+    document.querySelectorAll('.card').forEach(c => c.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+  }
+
+  function startAsHost() {
+    isHost = true;
+    roomCode = Math.floor(1000 + Math.random() * 9000).toString();
+    showView('view-host-lobby');
+    document.getElementById('host-code-display').innerText = roomCode;
+
+    const baseUrl = window.location.href.split('?')[0];
+    const joinUrl = `${baseUrl}?code=${roomCode}`;
+    new QRCode(document.getElementById('qrcode'), {
+      text: joinUrl,
+      width: 160,
+      height: 160
+    });
+
+    peer = new Peer(PEER_PREFIX + roomCode);
+    peer.on('open', () => {
+      document.getElementById('host-status').innerText = '🟢 Bereit! Schüler können sich einklinken.';
+    });
+
+    peer.on('error', (err) => {
+      alert('Verbindungsfehler: ' + err.type + '. Bitte Seite neu laden.');
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('data', (data) => {
+        if (data.type === 'JOIN') {
+          if (Object.keys(players).length >= 30) {
+            conn.send({ type: 'ERROR', msg: 'Der Raum ist voll (max. 30 Schüler).' });
+            return;
+          }
+          if (currentQ >= 0) {
+            conn.send({ type: 'ERROR', msg: 'Das Quiz läuft bereits.' });
+            return;
+          }
+          connections[conn.peer] = conn;
+          players[conn.peer] = {
+            name: (data.name || 'Schüler').substring(0, 15),
+            score: 0,
+            correctCount: 0,
+            answered: false,
+            lastPoints: 0
+          };
+          conn.send({ type: 'JOINED', name: players[conn.peer].name });
+          updateHostLobby();
+        }
+
+        if (data.type === 'ANSWER' && timer !== null) {
+          const p = players[conn.peer];
+          if (!p || p.answered) return;
+          p.answered = true;
+
+          const q = questions[currentQ];
+          if (data.index === q.correctIndex) {
+            const pts = Math.max(1, timeLeft);
+            p.score += pts;
+            p.correctCount += 1;
+            p.lastPoints = pts;
+          }
+          updateHostAnsweredCount();
+
+          const allDone = Object.values(players).every(pl => pl.answered);
+          if (allDone && Object.keys(players).length > 0) {
+            endQuestion();
+          }
+        }
+      });
+
+      conn.on('close', () => {
+        delete connections[conn.peer];
+        delete players[conn.peer];
+        updateHostLobby();
+      });
+    });
+
+    questions = generate15Questions();
+  }
+
+  function updateHostLobby() {
+    const list = Object.values(players);
+    document.getElementById('player-count').innerText = list.length;
+    const container = document.getElementById('player-list');
+    if (list.length === 0) {
+      container.innerHTML = '<span style="color: #94a3b8;">Warte auf Teilnehmer...</span>';
+    } else {
+      container.innerHTML = list.map(p => `<div class="player-pill">${p.name}</div>`).join('');
+    }
+  }
+
+  function broadcast(msg) {
+    Object.values(connections).forEach(conn => {
+      if (conn.open) conn.send(msg);
+    });
+  }
+
+  function hostNextQuestion() {
+    currentQ++;
+    if (currentQ >= questions.length) {
+      const ranking = getSortedRanking();
+      broadcast({ type: 'GAME_OVER', ranking });
+      showLeaderboard('🏆 Endergebnis nach 15 Fragen 🏆', ranking, true);
+      return;
+    }
+
+    Object.values(players).forEach(p => { p.answered = false; p.lastPoints = 0; });
+    timeLeft = 10;
+    const q = questions[currentQ];
+
+    broadcast({
+      type: 'NEW_QUESTION',
+      index: currentQ + 1,
+      total: questions.length,
+      question: q
+    });
+
+    renderQuestionScreen(currentQ + 1, questions.length, q);
+    updateHostAnsweredCount();
+
+    clearInterval(timer);
+    timer = setInterval(() => {
+      timeLeft--;
+      document.getElementById('timer-display').innerText = timeLeft;
+      if (timeLeft <= 3) document.getElementById('timer-display').classList.add('urgent');
+      broadcast({ type: 'TICK', timeLeft });
+
+      if (timeLeft <= 0) {
+        endQuestion();
+      }
+    }, 1000);
+  }
+
+  function updateHostAnsweredCount() {
+    const total = Object.keys(players).length;
+    const done = Object.values(players).filter(p => p.answered).length;
+    document.getElementById('answered-counter').innerText = `${done} / ${total} Antworten`;
+  }
+
+  function endQuestion() {
+    clearInterval(timer);
+    timer = null;
+    const q = questions[currentQ];
+    const ranking = getSortedRanking();
+
+    broadcast({
+      type: 'QUESTION_END',
+      correctIndex: q.correctIndex,
+      ranking
+    });
+
+    highlightCorrectOption(q.correctIndex);
+    setTimeout(() => {
+      showLeaderboard(`Zwischenstand (Frage ${currentQ + 1}/15)`, ranking, false);
+    }, 2000);
+  }
+
+  function getSortedRanking() {
+    return Object.values(players).sort((a, b) => b.score - a.score);
+  }
+
+  function downloadCSV() {
+    const ranking = getSortedRanking();
+    let csv = '\uFEFFPlatz;Name;Gesamtpunkte;Richtige Antworten;Trefferquote (%)\n';
+    ranking.forEach((p, idx) => {
+      const pct = Math.round((p.correctCount / questions.length) * 100);
+      csv += `${idx + 1};"${p.name}";${p.score};${p.correctCount} / ${questions.length};${pct}%\n`;
+    });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Geometrie-Quiz-Ergebnisse-${roomCode}.csv`;
+    link.click();
+  }
+
+  function joinAsPlayer() {
+    const code = document.getElementById('join-code').value.trim();
+    const name = document.getElementById('join-name').value.trim();
+    if (code.length !== 4 || !name) {
+      alert('Bitte den 4-stelligen Code und deinen Namen eingeben!');
+      return;
+    }
+
+    peer = new Peer();
+    peer.on('open', () => {
+      hostConn = peer.connect(PEER_PREFIX + code);
+      hostConn.on('open', () => {
+        hostConn.send({ type: 'JOIN', name });
+      });
+
+      hostConn.on('data', (data) => {
+        if (data.type === 'ERROR') {
+          alert(data.msg);
+        }
+        if (data.type === 'JOINED') {
+          document.getElementById('player-name-label').innerText = data.name;
+          showView('view-player-wait');
+        }
+        if (data.type === 'NEW_QUESTION') {
+          myAnswered = false;
+          renderQuestionScreen(data.index, data.total, data.question);
+        }
+        if (data.type === 'TICK') {
+          document.getElementById('timer-display').innerText = data.timeLeft;
+          if (data.timeLeft <= 3) document.getElementById('timer-display').classList.add('urgent');
+        }
+        if (data.type === 'QUESTION_END') {
+          highlightCorrectOption(data.correctIndex);
+          setTimeout(() => {
+            showLeaderboard('Aktuelle Top 10', data.ranking, false);
+          }, 2000);
+        }
+        if (data.type === 'GAME_OVER') {
+          showLeaderboard('🏆 Endergebnis 🏆', data.ranking, true);
+        }
+      });
+
+      hostConn.on('error', () => alert('Raum nicht gefunden. Code prüfen!'));
+    });
+  }
+
+  function playerClickOption(idx) {
+    if (isHost || myAnswered) return;
+    myAnswered = true;
+    hostConn.send({ type: 'ANSWER', index: idx });
+
+    document.querySelectorAll('.opt-btn').forEach((btn, i) => {
+      btn.disabled = true;
+      if (i === idx) btn.classList.add('selected');
+      else btn.classList.add('disabled');
+    });
+    document.getElementById('q-title').innerText = 'Antwort gesendet! Warte auf Auflösung...';
+  }
+
+  function renderQuestionScreen(index, total, q) {
+    showView('view-question');
+    document.getElementById('q-progress').innerText = `Frage ${index} / ${total}`;
+    const timerEl = document.getElementById('timer-display');
+    timerEl.innerText = '10';
+    timerEl.classList.remove('urgent');
+    document.getElementById('q-title').innerText = q.label;
+    document.getElementById('shape-area').innerHTML = renderShapeSVG(q);
+
+    document.getElementById('options-area').innerHTML = q.options.map((opt, idx) => `
+      <button class="opt-btn opt-${idx}" id="opt-${idx}" onclick="playerClickOption(${idx})">${opt}</button>
+    `).join('');
+
+    if (isHost) {
+      document.querySelectorAll('.opt-btn').forEach(b => b.style.cursor = 'default');
+    }
+  }
+
+  function highlightCorrectOption(correctIdx) {
+    const btn = document.getElementById(`opt-${correctIdx}`);
+    if (btn) btn.classList.add('correct');
+  }
+
+  function showLeaderboard(title, ranking, isFinal) {
+    showView('view-leaderboard');
+    document.getElementById('lb-heading').innerText = title;
+    document.getElementById('ranking-list').innerHTML = ranking.slice(0, 10).map((p, idx) => `
+      <li class="ranking-item">
+        <span>${idx + 1}. ${p.name}</span>
+        <span>${p.score} Pkt. ${(!isFinal && p.lastPoints > 0) ? `<small style="color:#26890c;">(+${p.lastPoints})</small>` : ''}</span>
+      </li>
+    `).join('');
+
+    if (isHost) {
+      if (isFinal) {
+        document.getElementById('btn-host-next').classList.add('hidden');
+        document.getElementById('btn-csv').classList.remove('hidden');
+      } else {
+        document.getElementById('btn-host-next').classList.remove('hidden');
+        document.getElementById('btn-csv').classList.add('hidden');
+      }
+    }
+  }
+
+  function randInt(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function buildOptions(correctVal, unit, isDecimal = false) {
+    const set = new Set([correctVal]);
+    while (set.size < 4) {
+      const delta = randInt(2, 18) * (Math.random() < 0.5 ? 1 : -1);
+      let candidate = isDecimal ? Number((correctVal + delta).toFixed(2)) : correctVal + delta;
+      if (candidate > 0 && candidate !== correctVal) set.add(candidate);
+    }
+    const arr = Array.from(set).sort(() => Math.random() - 0.5);
+    return {
+      options: arr.map(v => `${v.toString().replace('.', ',')} ${unit}`),
+      correctIndex: arr.indexOf(correctVal)
+    };
+  }
+
+  function generate15Questions() {
+    const list = [];
+
+    let a = randInt(4, 12), b = randInt(3, 10);
+    list.push({ type: 'rectangle', label: 'Flächeninhalt des Rechtecks (A = a · b):', params: { a, b }, unit: 'cm', ...buildOptions(a * b, 'cm²') });
+
+    a = randInt(4, 13);
+    list.push({ type: 'square', label: 'Flächeninhalt des Quadrats (A = a · a):', params: { a }, unit: 'm', ...buildOptions(a * a, 'm²') });
+
+    let g = randInt(3, 8) * 2, h = randInt(3, 11);
+    list.push({ type: 'triangle', label: 'Flächeninhalt des Dreiecks (A = ½ · g · h):', params: { g, h }, unit: 'cm', ...buildOptions((g * h) / 2, 'cm²') });
+
+    let r = randInt(2, 9);
+    let areaCircle = Number((3.14 * r * r).toFixed(2));
+    list.push({ type: 'circle', label: 'Flächeninhalt des Kreises (A = π · r² | π ≈ 3,14):', params: { r }, unit: 'cm', ...buildOptions(areaCircle, 'cm²', true) });
+
+    g = randInt(5, 13); h = randInt(3, 9);
+    list.push({ type: 'parallelogram', label: 'Flächeninhalt des Parallelogramms (A = g · h):', params: { g, h }, unit: 'cm', ...buildOptions(g * h, 'cm²') });
+
+    a = randInt(6, 14); let c = randInt(2, a - 2);
+    if ((a + c) % 2 !== 0) c += 1;
+    h = randInt(3, 9);
+    list.push({ type: 'trapezoid', label: 'Flächeninhalt des Trapezes (A = ½ · (a + c) · h):', params: { a, c, h }, unit: 'cm', ...buildOptions(((a + c) / 2) * h, 'cm²') });
+
+    let e = randInt(3, 8) * 2, f = randInt(4, 12);
+    list.push({ type: 'kite', label: 'Flächeninhalt des Drachens (A = ½ · e · f):', params: { e, f }, unit: 'cm', ...buildOptions((e * f) / 2, 'cm²') });
+
+    e = randInt(3, 8) * 2; f = randInt(4, 11);
+    list.push({ type: 'rhombus', label: 'Flächeninhalt der Raute (A = ½ · e · f):', params: { e, f }, unit: 'cm', ...buildOptions((e * f) / 2, 'cm²') });
+
+    a = randInt(8, 16); c = randInt(4, 10);
+    if ((a + c) % 2 !== 0) c += 1;
+    h = randInt(4, 10);
+    list.push({ type: 'trapezoid', label: 'Flächeninhalt des Trapezes:', params: { a, c, h }, unit: 'm', ...buildOptions(((a + c) / 2) * h, 'm²') });
+
+    g = randInt(6, 15); h = randInt(4, 10);
+    list.push({ type: 'parallelogram', label: 'Flächeninhalt des Parallelogramms:', params: { g, h }, unit: 'm', ...buildOptions(g * h, 'm²') });
+
+    a = randInt(5, 14); b = randInt(3, 11);
+    let U = 2 * (a + b);
+    list.push({ type: 'perim_rect', label: `PROFI: Umfang U = ${U} cm, Seite a = ${a} cm. Wie lang ist b?`, params: { a, U }, unit: 'cm', ...buildOptions(b, 'cm') });
+
+    a = randInt(4, 16); U = 4 * a;
+    list.push({ type: 'perim_rhombus', label: `PROFI: Raute mit Umfang U = ${U} cm. Wie lang ist Seite a?`, params: { U }, unit: 'cm', ...buildOptions(a, 'cm') });
+
+    c = randInt(4, 12); a = randInt(5, 15); U = 2 * a + c;
+    list.push({ type: 'perim_tri', label: `PROFI: Gleichschenkliges Dreieck (U = ${U} cm, c = ${c} cm). Seite a = ?`, params: { c, U }, unit: 'cm', ...buildOptions(a, 'cm') });
+
+    a = randInt(4, 11); b = randInt(6, 16); U = 2 * (a + b);
+    list.push({ type: 'perim_kite', label: `PROFI: Drachenviereck (U = ${U} cm, a = ${a} cm). Wie lang ist b?`, params: { a, U }, unit: 'cm', ...buildOptions(b, 'cm') });
+
+    a = randInt(8, 15); c = randInt(4, 9); b = randInt(4, 10); let d = randInt(4, 10);
+    U = a + b + c + d;
+    list.push({ type: 'perim_trap', label: `PROFI: Trapez (U = ${U} cm, a = ${a}, c = ${c}, d = ${d}). Seite b = ?`, params: { a, c, d, U }, unit: 'cm', ...buildOptions(b, 'cm') });
+
+    return list;
+  }
+
+  function renderShapeSVG(q) {
+    const u = q.unit;
+    switch (q.type) {
+      case 'rectangle':
+        return `<svg width="320" height="210" viewBox="0 0 320 210">
+          <rect x="55" y="25" width="190" height="125" fill="#dbeafe" stroke="#1368ce" stroke-width="4"/>
+          <text x="150" y="178" font-size="19" font-weight="bold" text-anchor="middle">${q.params.a} ${u}</text>
+          <text x="260" y="92" font-size="19" font-weight="bold">${q.params.b} ${u}</text>
+        </svg>`;
+      case 'square':
+        return `<svg width="260" height="210" viewBox="0 0 260 210">
+          <rect x="65" y="25" width="130" height="130" fill="#dcfce7" stroke="#26890c" stroke-width="4"/>
+          <text x="130" y="182" font-size="19" font-weight="bold" text-anchor="middle">${q.params.a} ${u}</text>
+          <text x="208" y="95" font-size="19" font-weight="bold">${q.params.a} ${u}</text>
+        </svg>`;
+      case 'triangle':
+        return `<svg width="320" height="210" viewBox="0 0 320 210">
+          <polygon points="50,160 270,160 160,30" fill="#fef9c3" stroke="#d89e00" stroke-width="4"/>
+          <line x1="160" y1="30" x2="160" y2="160" stroke="#e21b3c" stroke-width="3" stroke-dasharray="6,4"/>
+          <text x="160" y="188" font-size="19" font-weight="bold" text-anchor="middle">g = ${q.params.g} ${u}</text>
+          <text x="170" y="105" font-size="19" font-weight="bold" fill="#e21b3c">h = ${q.params.h} ${u}</text>
+        </svg>`;
+      case 'circle':
+        return `<svg width="260" height="210" viewBox="0 0 260 210">
+          <circle cx="130" cy="105" r="78" fill="#fee2e2" stroke="#e21b3c" stroke-width="4"/>
+          <circle cx="130" cy="105" r="4" fill="#222"/>
+          <line x1="130" y1="105" x2="208" y2="105" stroke="#222" stroke-width="3"/>
+          <text x="169" y="95" font-size="18" font-weight="bold" text-anchor="middle">r = ${q.params.r} ${u}</text>
+        </svg>`;
+      case 'parallelogram':
+        return `<svg width="340" height="210" viewBox="0 0 340 210">
+          <polygon points="85,35 285,35 235,155 35,155" fill="#e0e7ff" stroke="#4338ca" stroke-width="4"/>
+          <line x1="85" y1="35" x2="85" y2="155" stroke="#e21b3c" stroke-width="3" stroke-dasharray="6,4"/>
+          <text x="145" y="182" font-size="18" font-weight="bold" text-anchor="middle">g = ${q.params.g} ${u}</text>
+          <text x="95" y="105" font-size="18" font-weight="bold" fill="#e21b3c">h = ${q.params.h} ${u}</text>
+        </svg>`;
+      case 'trapezoid':
+        return `<svg width="340" height="210" viewBox="0 0 340 210">
+          <polygon points="100,40 240,40 290,155 50,155" fill="#fae8ff" stroke="#a21caf" stroke-width="4"/>
+          <line x1="115" y1="40" x2="115" y2="155" stroke="#e21b3c" stroke-width="3" stroke-dasharray="6,4"/>
+          <text x="170" y="28" font-size="18" font-weight="bold" text-anchor="middle">c = ${q.params.c} ${u}</text>
+          <text x="170" y="182" font-size="18" font-weight="bold" text-anchor="middle">a = ${q.params.a} ${u}</text>
+          <text x="125" y="105" font-size="18" font-weight="bold" fill="#e21b3c">h = ${q.params.h} ${u}</text>
+        </svg>`;
+      case 'kite':
+        return `<svg width="280" height="210" viewBox="0 0 280 210">
+          <polygon points="140,15 220,75 140,190 60,75" fill="#ffedd5" stroke="#ea580c" stroke-width="4"/>
+          <line x1="140" y1="15" x2="140" y2="190" stroke="#475569" stroke-width="2" stroke-dasharray="5,4"/>
+          <line x1="60" y1="75" x2="220" y2="75" stroke="#475569" stroke-width="2" stroke-dasharray="5,4"/>
+          <text x="150" y="135" font-size="17" font-weight="bold" fill="#1e293b">e = ${q.params.e} ${u}</text>
+          <text x="180" y="65" font-size="17" font-weight="bold" fill="#1e293b">f = ${q.params.f} ${u}</text>
+        </svg>`;
+      case 'rhombus':
+        return `<svg width="300" height="210" viewBox="0 0 300 210">
+          <polygon points="150,20 250,105 150,190 50,105" fill="#ccfbf1" stroke="#0d9488" stroke-width="4"/>
+          <line x1="150" y1="20" x2="150" y2="190" stroke="#475569" stroke-width="2" stroke-dasharray="5,4"/>
+          <line x1="50" y1="105" x2="250" y2="105" stroke="#475569" stroke-width="2" stroke-dasharray="5,4"/>
+          <text x="160" y="150" font-size="17" font-weight="bold">e = ${q.params.e} ${u}</text>
+          <text x="200" y="95" font-size="17" font-weight="bold">f = ${q.params.f} ${u}</text>
+        </svg>`;
+      case 'perim_rect':
+        return `<svg width="330" height="210" viewBox="0 0 330 210">
+          <rect x="55" y="35" width="190" height="120" fill="#fef2f2" stroke="#e21b3c" stroke-width="4"/>
+          <text x="150" y="102" font-size="18" font-weight="bold" text-anchor="middle" fill="#e21b3c">U = ${q.params.U} ${u}</text>
+          <text x="150" y="182" font-size="18" font-weight="bold" text-anchor="middle">a = ${q.params.a} ${u}</text>
+          <text x="260" y="100" font-size="19" font-weight="bold" fill="#1368ce">b = ?</text>
+        </svg>`;
+      case 'perim_rhombus':
+        return `<svg width="300" height="210" viewBox="0 0 300 210">
+          <polygon points="150,20 250,105 150,190 50,105" fill="#fef2f2" stroke="#e21b3c" stroke-width="4"/>
+          <text x="150" y="110" font-size="18" font-weight="bold" text-anchor="middle" fill="#e21b3c">U = ${q.params.U} ${u}</text>
+          <text x="215" y="55" font-size="19" font-weight="bold" fill="#1368ce">a = ?</text>
+        </svg>`;
+      case 'perim_tri':
+        return `<svg width="320" height="210" viewBox="0 0 320 210">
+          <polygon points="60,165 260,165 160,25" fill="#fef2f2" stroke="#e21b3c" stroke-width="4"/>
+          <text x="160" y="125" font-size="18" font-weight="bold" text-anchor="middle" fill="#e21b3c">U = ${q.params.U} ${u}</text>
+          <text x="160" y="190" font-size="18" font-weight="bold" text-anchor="middle">c = ${q.params.c} ${u}</text>
+          <text x="85" y="85" font-size="19" font-weight="bold" fill="#1368ce">a = ?</text>
+          <text x="220" y="85" font-size="19" font-weight="bold" fill="#1368ce">a = ?</text>
+        </svg>`;
+      case 'perim_kite':
+        return `<svg width="290" height="210" viewBox="0 0 290 210">
+          <polygon points="145,15 225,75 145,190 65,75" fill="#fef2f2" stroke="#e21b3c" stroke-width="4"/>
+          <text x="145" y="105" font-size="18" font-weight="bold" text-anchor="middle" fill="#e21b3c">U = ${q.params.U} ${u}</text>
+          <text x="70" y="45" font-size="18" font-weight="bold">a = ${q.params.a} ${u}</text>
+          <text x="200" y="145" font-size="19" font-weight="bold" fill="#1368ce">b = ?</text>
+        </svg>`;
+      case 'perim_trap':
+        return `<svg width="350" height="210" viewBox="0 0 350 210">
+          <polygon points="105,40 245,40 295,155 55,155" fill="#fef2f2" stroke="#e21b3c" stroke-width="4"/>
+          <text x="175" y="105" font-size="18" font-weight="bold" text-anchor="middle" fill="#e21b3c">U = ${q.params.U} ${u}</text>
+          <text x="175" y="28" font-size="17" font-weight="bold" text-anchor="middle">c = ${q.params.c} ${u}</text>
+          <text x="175" y="182" font-size="17" font-weight="bold" text-anchor="middle">a = ${q.params.a} ${u}</text>
+          <text x="45" y="95" font-size="17" font-weight="bold">d = ${q.params.d} ${u}</text>
+          <text x="280" y="95" font-size="19" font-weight="bold" fill="#1368ce">b = ?</text>
+        </svg>`;
+    }
+    return '';
+  }
+</script>
+
+</body>
+</html>
